@@ -11,8 +11,9 @@ fn media_url(candidate: &str, base: &Url) -> Option<String> {
     let value = parsed.to_string();
     let lower = value.to_ascii_lowercase();
     let path = lower.split('?').next().unwrap_or(&lower);
+    // La extensión puede ir en la query (secure_hls.php?path=.../index.m3u8&sig=...)
     let valid = [".m3u8", ".mpd", ".mp4", ".webm", ".m4v", ".mov"]
-        .iter().any(|ext| path.ends_with(ext));
+        .iter().any(|ext| path.ends_with(ext) || lower.contains(ext));
     if valid { Some(value) } else { None }
 }
 
@@ -48,6 +49,19 @@ fn extract(page_url: &str) -> Result<String, String> {
                     }
                 }
             }
+        }
+    }
+    // Escaneo crudo: media embebido en scripts, con escapes \u0026 y \/.
+    let unescaped = html
+        .replace("\\u0026", "&")
+        .replace("\\/", "/")
+        .replace("&amp;", "&");
+    for token in unescaped.split(|c: char| {
+        c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '\\' | '(' | ')' | '[' | ']')
+    }) {
+        let cleaned = token.trim_end_matches([';', ',', '}']);
+        if let Some(url) = media_url(cleaned, &base) {
+            if seen.insert(url.clone()) { found.push(url); }
         }
     }
     Ok(found.join("\n"))

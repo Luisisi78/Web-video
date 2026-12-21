@@ -123,25 +123,38 @@ class MainActivity : ComponentActivity() {
         status.text = "Extrayendo la fuente multimedia sin cargar la página…"
 
         worker.execute {
-            val result = runCatching { ytDlp.extract(page) }
+            // Cadena: yt-dlp -> extractor web (iframes/APIs JSON/media
+            // embebido con Referer y cookies) -> candidatos Rust.
+            val ytError = StringBuilder()
+            val media = runCatching { ytDlp.extract(page) }
+                .onFailure { ytError.append(it.message ?: "yt-dlp no compatible") }
+                .getOrNull()
+            val web = if (media == null) {
+                runCatching { WebExtractor.extract(page) }
+                    .onFailure { ytError.append(" · Web: ${it.message}") }
+                    .getOrNull()
+            } else null
+            val rustDirect = if (media == null && web == null) {
+                runCatching { RustExtractor.extractCandidates(page) }
+                    .getOrDefault("")
+                    .lineSequence().map { it.trim() }
+                    .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+            } else null
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                result.onSuccess { media ->
-                    playSource(media.url, page, media.headers, media.title)
-                }.onFailure { error ->
-                    val direct = runCatching { RustExtractor.extractCandidates(page) }
-                        .getOrDefault("")
-                        .lineSequence().map { it.trim() }
-                        .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-                    if (direct != null) {
-                        playSource(
-                            direct, page,
-                            mapOf("Referer" to page),
-                            "Fuente directa detectada por Rust"
-                        )
-                    } else {
-                        status.text = "No se encontró una fuente compatible: ${error.message ?: "extractor no compatible"}"
-                    }
+                when {
+                    media != null -> playSource(media.url, page, media.headers, media.title)
+                    web != null -> playSource(
+                        web.url, web.headers["Referer"] ?: page, web.headers,
+                        "${web.title} (${web.via})"
+                    )
+                    rustDirect != null -> playSource(
+                        rustDirect, page,
+                        mapOf("Referer" to page),
+                        "Fuente directa detectada por Rust"
+                    )
+                    else -> status.text =
+                        "No se encontró una fuente compatible: $ytError"
                 }
             }
         }
