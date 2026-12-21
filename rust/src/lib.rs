@@ -19,10 +19,10 @@ fn media_url(candidate: &str, base: &Url) -> Option<String> {
 fn extract(page_url: &str) -> Result<String, String> {
     let base = Url::parse(page_url).map_err(|e| e.to_string())?;
     if base.scheme() != "https" && base.scheme() != "http" {
-        return Err("Only HTTP(S) pages supported".into());
+        return Err("Only HTTP(S) supported".into());
     }
     let client = reqwest::blocking::Client::builder()
-        .user_agent("StreamRust/1.0 Android")
+        .user_agent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 StreamRust/2")
         .redirect(reqwest::redirect::Policy::limited(8))
         .timeout(std::time::Duration::from_secs(18))
         .build().map_err(|e| e.to_string())?;
