@@ -1,38 +1,30 @@
-# StreamRust 2
+# StreamRust 5 — Direct video extractor
 
-Reproductor Android nativo: Rust analiza HTML estático y Kotlin/WebView detecta reproductores HTML5 dinámicos. Media3 reproduce fuentes directas compatibles.
+## What it does
+The app does not render the supplied web page. It runs yt-dlp's site extractors inside the app, asks for metadata with `download=false`, takes the direct media URL and its HTTP headers, then plays it with AndroidX Media3/ExoPlayer.
 
-## Mejoras
-- Fallback automático a WebView cuando Rust no detecta una fuente directa.
-- Inspección de elementos `video` y `source`, incluyendo cambios dinámicos y documentos iframe del mismo origen.
-- WebView bloquea ventanas emergentes y esquemas externos.
-- Bloqueo básico de hosts conocidos de publicidad/seguimiento de terceros.
-- Media3 recibe Referer, User-Agent y cookies WebView cuando están disponibles.
-- Interfaz simplificada, URL completa visible y teclado con acción Ir.
-- No elimina atributos sandbox ni intenta evadir DRM, autenticación, paywalls o controles de acceso.
+The UI contains only a URL field, status and video player. No WebView, page HTML rendering, pop-up windows, page ads or tabs.
 
-## Requisitos
-Android Studio, JDK 17, Android SDK 35, Android NDK, Rust estable y cargo-ndk.
+## Extractor
+`dev.ffmpegkit-maintained:yt-dlp-android:2.0.2`
+- Embeds yt-dlp and Python 3.13 through Chaquopy.
+- Supports a large catalogue (the project states 1000+ sites).
+- Extracts media metadata and direct stream URLs without downloading.
+- Extracts request headers and forwards them to Media3.
+- Uses Rust for the native HTML direct-source fallback module; Kotlin handles Android/Media3 and bridges to the extractor runtime.
+
+## Requirements
+Android Studio, JDK 17, Android SDK 35, Android NDK, Rust stable and cargo-ndk.
 ```bash
 cargo install cargo-ndk
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+rustup target add aarch64-linux-android x86_64-linux-android
 ```
-Define `ANDROID_NDK_HOME` con la ruta del NDK.
+Set `ANDROID_NDK_HOME`, open the project in Android Studio, then Build > Build APK(s).
 
-## Compilar
-Abre el proyecto en Android Studio y ejecuta **Build > Build APK(s)**. El task `buildRust` compila la biblioteca nativa para las ABI configuradas. También:
-```bash
-gradle assembleDebug
-```
-APK: `app/build/outputs/apk/debug/app-debug.apk`
+## Important trade-off
+The yt-dlp Android AAR embeds Python 3.13 and is approximately 60–80 MB. It supports arm64-v8a and x86_64; 32-bit ARM is not supported by this dependency. This is the trade-off for using a mature extractor ecosystem rather than a fragile home-made universal parser.
 
-## Limitaciones reales
-No existe un extractor universal. Una página puede ocultar la URL detrás de JavaScript, iframes de otro origen, tokens temporales, DRM o autenticación. La política de mismo origen de Android WebView impide leer el DOM de iframes de otros dominios. En esos casos se conserva el reproductor web como compatibilidad, sin intentar romper esas protecciones.
+## Limits
+There is no extractor for every arbitrary website. yt-dlp supports many known sites and has a generic extractor, but custom players may remain unsupported. Streams can also require a valid session, cookies, region access, or site-specific headers. This app does not bypass DRM, paywalls, account restrictions, or other access controls. A URL can be extracted successfully yet still be incompatible with Media3.
 
-El filtro de anuncios es una lista local de dominios conocidos y no puede eliminar anuncios servidos desde el mismo dominio que el video ni anuncios insertados dentro del propio stream. No se garantiza bloqueo total.
-
-
-## Bloqueo avanzado (Brave adblock-rust)
-El parser manual de dominios se sustituye por el motor real `adblock-rust` de Brave (Rust), que procesa sintaxis de filtros Adblock Plus/EasyList y extensiones de uBlock Origin. Se cargan EasyList, EasyPrivacy, uBlock filters, AdGuard Base, AdGuard Tracking, AdGuard Mobile y Fanboy Annoyance. Las reglas se descargan y almacenan localmente; el motor se compila en Rust y cada solicitud de subrecurso WebView se consulta por JNI. También se registra un `ServiceWorkerClient` cuando la versión de WebView lo soporta.
-
-No se puede prometer un 100% absoluto con Android WebView: `blob:`/`javascript:` y algunas solicitudes internas no pasan por el interceptor; las redirecciones posteriores no siempre generan una nueva llamada; los anuncios servidos desde el mismo host o dentro del propio stream no son distinguibles de la transmisión; y los anuncios first-party pueden requerir reglas específicas. El motor no evade DRM ni controles de acceso. El bloqueo real debe validarse con pruebas en los sitios objetivo.
+This build does not load the original web page at all. If the site cannot be extracted, it reports the error instead of opening the page with ads.

@@ -15,8 +15,8 @@ android {
         applicationId = "com.streamrust.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0.0"
+        versionCode = 5
+        versionName = "5.0.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -38,7 +38,6 @@ val buildRust by tasks.registering(Exec::class) {
         commandLine(
             "cargo", "ndk",
             "-t", "arm64-v8a",
-            "-t", "armeabi-v7a",
             "-t", "x86_64",
             "-o", jniLibsDir.asFile.absolutePath,
             "build", "--release"
@@ -51,9 +50,9 @@ tasks.named("preBuild").configure { dependsOn(buildRust) }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("dev.ffmpegkit-maintained:yt-dlp-android:2.0.2")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-datasource:1.5.1")
