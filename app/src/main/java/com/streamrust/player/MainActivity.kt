@@ -36,18 +36,27 @@ class MainActivity : ComponentActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var originalSystemUi = 0
 
-    private val blockedHosts = listOf(
-        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-        "adservice.google.com", "adnxs.com", "adsrvr.org", "taboola.com",
-        "outbrain.com", "popads.net", "popcash.net", "propellerads.com",
-        "exoclick.com", "onclicka.com", "trafficjunky.net", "hotjar.com"
-    )
+    private lateinit var filterManager: FilterListManager
+    @Volatile private var adblockReady = false
+    @Volatile private var blockedCount = 0
+    private var queuedPage: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+        filterManager = FilterListManager(applicationContext)
         configureWebView()
         configurePlayer()
+        filterManager.initialize { ready, detail ->
+            adblockReady = ready
+            runOnUiThread {
+                status.text = if (ready) "Protección activa · $detail" else "No se pudieron cargar filtros."
+                queuedPage?.let { page ->
+                    queuedPage = null
+                    loadPageInWebView(page)
+                }
+            }
+        }
     }
 
     private fun buildUi() {
@@ -160,6 +169,28 @@ class MainActivity : ComponentActivity() {
         }
 
         webView.webChromeClient = chromeClient
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(
+                androidx.webkit.WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) {
+            androidx.webkit.ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+                object : androidx.webkit.ServiceWorkerClientCompat() {
+                    override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                        val accept = request.requestHeaders["Accept"] ?: ""
+                        val blocked = adblockReady && NativeAdblock.shouldBlock(
+                            request.url.toString(), activePage, accept,
+                            request.isForMainFrame, false
+                        )
+                        if (!blocked) return null
+                        blockedCount++
+                        return WebResourceResponse(
+                            "text/plain", "utf-8", 204, "Blocked",
+                            mapOf("Cache-Control" to "no-store"),
+                            java.io.ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+                }
+            )
+        }
+
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val scheme = request?.url?.scheme?.lowercase(Locale.ROOT) ?: return true
@@ -170,8 +201,12 @@ class MainActivity : ComponentActivity() {
                 view: WebView?, request: WebResourceRequest?
             ): WebResourceResponse? {
                 val uri = request?.url ?: return null
-                val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-                val blocked = blockedHosts.any { host == it || host.endsWith(".$it") }
+                val accept = request.requestHeaders["Accept"] ?: ""
+                val blocked = adblockReady && NativeAdblock.shouldBlock(
+                    uri.toString(), activePage, accept,
+                    request.isForMainFrame, false
+                )
+                if (blocked) blockedCount++
                 return if (blocked) {
                     WebResourceResponse(
                         "text/plain", "utf-8",
@@ -184,7 +219,8 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url.isNullOrBlank()) return
                 injectMediaProbe()
-                status.text = "Buscando el reproductor…"
+                injectCosmeticFilters()
+                status.text = "Protección activa · buscando video…"
             }
         }
     }
@@ -233,14 +269,23 @@ class MainActivity : ComponentActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (candidates.isNotEmpty()) {
                     playDirect(candidates.first(), page)
-                } else {
-                    // Dynamic sites are loaded in WebView; JS observes HTML5 media elements.
+                } else if (!adblockReady) {
+                    queuedPage = page
+                    status.text = "Preparando bloqueador completo antes de abrir la página…"
                     showWebView()
-                    webView.loadUrl(page)
-                    status.text = "Cargando reproductor y buscando video…"
+                } else {
+                    loadPageInWebView(page)
                 }
             }
         }.start()
+    }
+
+    private fun loadPageInWebView(page: String) {
+        activePage = page
+        blockedCount = 0
+        showWebView()
+        webView.loadUrl(page)
+        status.text = "Protección activa · cargando reproductor…"
     }
 
     private fun injectMediaProbe() {

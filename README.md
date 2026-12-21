@@ -30,3 +30,9 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 No existe un extractor universal. Una página puede ocultar la URL detrás de JavaScript, iframes de otro origen, tokens temporales, DRM o autenticación. La política de mismo origen de Android WebView impide leer el DOM de iframes de otros dominios. En esos casos se conserva el reproductor web como compatibilidad, sin intentar romper esas protecciones.
 
 El filtro de anuncios es una lista local de dominios conocidos y no puede eliminar anuncios servidos desde el mismo dominio que el video ni anuncios insertados dentro del propio stream. No se garantiza bloqueo total.
+
+
+## Bloqueo avanzado (Brave adblock-rust)
+El parser manual de dominios se sustituye por el motor real `adblock-rust` de Brave (Rust), que procesa sintaxis de filtros Adblock Plus/EasyList y extensiones de uBlock Origin. Se cargan EasyList, EasyPrivacy, uBlock filters, AdGuard Base, AdGuard Tracking, AdGuard Mobile y Fanboy Annoyance. Las reglas se descargan y almacenan localmente; el motor se compila en Rust y cada solicitud de subrecurso WebView se consulta por JNI. También se registra un `ServiceWorkerClient` cuando la versión de WebView lo soporta.
+
+No se puede prometer un 100% absoluto con Android WebView: `blob:`/`javascript:` y algunas solicitudes internas no pasan por el interceptor; las redirecciones posteriores no siempre generan una nueva llamada; los anuncios servidos desde el mismo host o dentro del propio stream no son distinguibles de la transmisión; y los anuncios first-party pueden requerir reglas específicas. El motor no evade DRM ni controles de acceso. El bloqueo real debe validarse con pruebas en los sitios objetivo.
