@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         status.text = "Inicializando extractor…"
         worker.execute {
             val result = ytDlp.initialize()
-            runOnUiThread { status.text = result.diagnostic }
+            runOnUiThread { status.text = result }
         }
     }
 

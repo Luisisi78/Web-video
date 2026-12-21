@@ -1,7 +1,7 @@
 package com.streamrust.player
 
 import android.content.Context
-import com.chaquo.python.AndroidPlatform
+import com.chaquo.python.android.AndroidPlatform
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import org.json.JSONObject
@@ -14,9 +14,14 @@ class YtDlpExtractor(private val context: Context) {
     )
 
     @Synchronized
-    fun initialize() {
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(context))
+    fun initialize(): String {
+        return try {
+            if (!Python.isStarted()) {
+                Python.start(AndroidPlatform(context))
+            }
+            "Extractor listo"
+        } catch (e: Exception) {
+            "Error del extractor: ${e.message}"
         }
     }
 
@@ -32,7 +37,7 @@ class YtDlpExtractor(private val context: Context) {
         options["extract_flat"] = false
 
         val ytdlpModule = Python.getInstance().getModule("yt_dlp")
-        val ytdlpClass = ytdlpModule.get("YoutubeDL")
+        val ytdlpClass = ytdlpModule.get("YoutubeDL") ?: throw IllegalStateException("yt-dlp no disponible")
         val ydl = ytdlpClass.call(options)
 
         // download=false returns metadata and media URLs without downloading the video.
