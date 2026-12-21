@@ -28,22 +28,27 @@ class YtDlpExtractor(private val context: Context) {
     fun extract(pageUrl: String): ExtractedMedia {
         initialize()
 
-        val options = HashMap<String, Any>()
-        options["quiet"] = true
-        options["no_warnings"] = true
-        options["noplaylist"] = true
-        options["skip_download"] = true
-        options["format"] = "best"
-        options["extract_flat"] = false
+        val py = Python.getInstance()
 
-        val ytdlpModule = Python.getInstance().getModule("yt_dlp")
+        // IMPORTANT: pass a real Python dict, not java.util.HashMap.
+        // yt-dlp calls options.get(key, default); Java HashMap.get accepts one arg only.
+        val options = py.getBuiltins().callAttr("dict")
+        val optionMap = options.asMap()
+        optionMap[PyObject.fromJava("quiet")] = PyObject.fromJava(true)
+        optionMap[PyObject.fromJava("no_warnings")] = PyObject.fromJava(true)
+        optionMap[PyObject.fromJava("noplaylist")] = PyObject.fromJava(true)
+        optionMap[PyObject.fromJava("skip_download")] = PyObject.fromJava(true)
+        optionMap[PyObject.fromJava("format")] = PyObject.fromJava("best")
+        optionMap[PyObject.fromJava("extract_flat")] = PyObject.fromJava(false)
+
+        val ytdlpModule = py.getModule("yt_dlp")
         val ytdlpClass = ytdlpModule.get("YoutubeDL") ?: throw IllegalStateException("yt-dlp no disponible")
         val ydl = ytdlpClass.call(options)
 
         // download=false returns metadata and media URLs without downloading the video.
         val info: PyObject = ydl.callAttr("extract_info", pageUrl, false)
         val sanitized = ydl.callAttr("sanitize_info", info)
-        val jsonText = Python.getInstance().getModule("json")
+        val jsonText = py.getModule("json")
             .callAttr("dumps", sanitized).toString()
         val json = JSONObject(jsonText)
 

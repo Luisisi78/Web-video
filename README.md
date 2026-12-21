@@ -28,3 +28,11 @@ The yt-dlp Android AAR embeds Python 3.13 and is approximately 60–80 MB. It su
 There is no extractor for every arbitrary website. yt-dlp supports many known sites and has a generic extractor, but custom players may remain unsupported. Streams can also require a valid session, cookies, region access, or site-specific headers. This app does not bypass DRM, paywalls, account restrictions, or other access controls. A URL can be extracted successfully yet still be incompatible with Media3.
 
 This build does not load the original web page at all. If the site cannot be extracted, it reports the error instead of opening the page with ads.
+
+
+## 5.1 — Corrección del error HashMap.get
+Se corrigió el puente Chaquopy: `YoutubeDL` recibe ahora un `dict` real de Python creado con `builtins.dict()` y poblado mediante `PyObject.asMap()`. Antes se le entregaba un `java.util.HashMap`; yt-dlp llama a `options.get(key, default)` y el puente lo resolvía contra `HashMap.get(key)`, provocando `TypeError: java.util.HashMap.get takes 1 argument (2 given)`.
+
+También se corrigió el estado de inicialización en `MainActivity`: `initialize()` devuelve `Unit`, no un objeto con `diagnostic`.
+
+Referencias: documentación Chaquopy `PyObject.asMap()` y `PyObject.fromJava()`, y la API oficial yt-dlp-android.

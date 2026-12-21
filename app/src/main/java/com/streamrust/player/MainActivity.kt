@@ -35,8 +35,13 @@ class MainActivity : ComponentActivity() {
         ytDlp = YtDlpExtractor(this)
         status.text = "Inicializando extractor…"
         worker.execute {
-            val result = ytDlp.initialize()
-            runOnUiThread { status.text = result }
+            val result = runCatching { ytDlp.initialize() }
+            runOnUiThread {
+                status.text = result.fold(
+                    onSuccess = { "Extractor listo. Pega un enlace para reproducir." },
+                    onFailure = { "No se pudo iniciar yt-dlp: ${it.message ?: it.javaClass.simpleName}" }
+                )
+            }
         }
     }
 
